@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101217"><title>GDS Studio — 版图查看器</title><link rel="icon" type="image/webp" sizes="192x192" href="../semi-toolbox/icons/gds-viewer.webp"><link rel="stylesheet" href="style.css"></head>
+<body>
+<svg class="svg-defs" aria-hidden="true"><defs>
+<symbol id="i-fit" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5M8 8h8v8H8z"/></symbol>
+<symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7h7l2 3h9l-3 10H3zM3 7V4h7l2 3h7v3"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 3 10 6-10 6L2 9zm-10 11 10 6 10-6M2 18l10 6 10-6"/></symbol>
+<symbol id="i-cursor" viewBox="0 0 24 24"><path d="m5 3 14 10-7 1-3 7z"/></symbol>
+<symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 12V5a2 2 0 0 1 4 0v6-8a2 2 0 0 1 4 0v9-6a2 2 0 0 1 4 0v9c0 5-3 7-7 7-3 0-5-1-7-4l-3-5c-1-3 2-4 4-1l1 1"/></symbol>
+<symbol id="i-ruler" viewBox="0 0 24 24"><path d="m3 16 13-13 5 5L8 21zM7 12l3 3m0-6 2 2m1-5 3 3"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><path d="M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18"/></symbol>
+<symbol id="i-cross" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+<symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="i-chip" viewBox="0 0 24 24"><path d="M5 5h14v14H5zM9 9h6v6H9zM8 1v4m8-4v4M8 19v4m8-4v4M1 8h4m-4 8h4m14-8h4m-4 8h4"/></symbol>
+</defs></svg>
+<header class="header"><a href="./" class="brand" aria-label="GDS Studio"><strong>GDS<span>STUDIO</span></strong><span class="version">1.0</span></a><div class="header-mid"><span class="local-dot"></span>本地处理 · 文件不上传</div><button class="ghost" id="help">使用指南 <span class="key">?</span></button><button class="primary" id="open"><svg><use href="#i-open"/></svg>打开 GDSII<span class="shortcut">⌘ O</span></button><input type="file" id="file" accept=".gds,.gdsii,.strm,.stream" hidden></header>
+<div class="filebar"><div class="filetab"><svg><use href="#i-chip"/></svg><span id="filename">nova_rv32.gds</span><span class="demo-badge" id="demo-badge">示例</span></div><div class="filemeta" id="filemeta">准备示例版图…</div><button class="text-btn" id="download-demo"><svg><use href="#i-download"/></svg>下载示例</button></div>
+<main class="workspace">
+<aside class="sidebar"><div class="sidebar-tabs" role="tablist"><button class="active" role="tab" aria-selected="true" id="layers-tab">图层 <span id="layercount">0</span></button><button role="tab" aria-selected="false" id="cells-tab">Cell 层级</button></div>
+<section id="layers-panel"><div class="searchbox"><svg><use href="#i-search"/></svg><input id="layer-search" placeholder="搜索 layer / datatype" aria-label="搜索图层"><span class="key">/</span></div><div class="layer-actions"><span id="visiblecount">全部图层</span><button id="showall">全部显示</button><button id="hideall">隐藏</button></div><div class="layer-table-head"><span>图层 / 数据类型</span><span>图形数</span></div><div id="layerlist" class="layerlist"></div><div class="panel-tip">单击选择图层，双击独显<br><span>颜色方块可自定义图层颜色</span></div></section>
+<section id="cells-panel" hidden><div class="searchbox"><svg><use href="#i-search"/></svg><input id="cell-search" placeholder="搜索 Cell 名称" aria-label="搜索 Cell"></div><div class="section-label">结构列表 <span id="cellcount"></span></div><div id="celllist"></div><div class="panel-tip">点击 Cell 设为当前顶层<br><span>保留引用层级，重复几何仅存储一次</span></div></section>
+<div class="sidebar-bottom"><span class="engine-light"></span><span id="engine">WebGL2 引擎</span><span class="engine-tag">GPU</span></div></aside>
+<section class="viewport" id="viewport" tabindex="0" aria-label="版图画布：滚轮缩放，拖动平移，点击查看图形">
+<div class="canvas-head"><span class="crumb-label">TOP CELL</span><select id="topcell" aria-label="顶层 Cell"></select><span class="crumb-divider"></span><span id="extent">—</span></div>
+<canvas id="gl"></canvas><canvas id="overlay"></canvas>
+<div class="toolrail"><button class="active tool" id="select-tool" title="选择 (V)" aria-label="选择" aria-pressed="true"><svg><use href="#i-cursor"/></svg></button><button class="tool" id="pan-tool" title="平移 (H)" aria-label="平移" aria-pressed="false"><svg><use href="#i-hand"/></svg></button><button class="tool" id="measure-tool" title="测量 (M)" aria-label="测量" aria-pressed="false"><svg><use href="#i-ruler"/></svg></button><i></i><button class="tool active" id="grid" title="显示网格 (G)" aria-label="显示网格" aria-pressed="true"><svg><use href="#i-grid"/></svg></button><button class="tool" id="fit" title="适应版图 (F)" aria-label="适应版图"><svg><use href="#i-fit"/></svg></button></div>
+<div class="view-settings"><button id="render-mode" title="切换填充 / 轮廓">填充视图</button><span></span><label class="switch-label"><input type="checkbox" id="labels" checked>文字</label></div>
+<div class="canvas-caption"><span class="local-dot"></span><span id="viewstate">正在载入</span></div>
+<div class="zoom-controls"><button id="zoomout" aria-label="缩小">−</button><button id="zoomvalue" title="适应版图">100%</button><button id="zoomin" aria-label="放大">+</button></div>
+<div class="minimap-box"><div><span>导航</span><button id="map-fit" title="适应版图"><svg><use href="#i-fit"/></svg></button></div><canvas id="minimap" width="192" height="122" aria-label="导航缩略图"></canvas></div>
+<div class="scale" id="scale"><span id="scale-label">1000 µm</span><i></i></div>
+<div class="viewport-hint" id="viewport-hint">滚轮缩放<span>·</span>拖动平移<span>·</span>点击检查图形</div>
+<div class="drop-overlay" id="drop-overlay"><svg><use href="#i-open"/></svg><h2>释放以打开 GDSII</h2><p>文件仅在当前浏览器中处理</p></div>
+<div class="loading" id="loading"><div class="spinner"></div><strong id="loading-label">正在解析版图</strong><span id="loading-detail">在后台准备几何数据…</span><progress id="progress" max="1" value="0"></progress><button class="text-btn" id="cancel-load">取消</button></div>
+</section>
+<aside class="inspector"><div class="inspector-title">属性检查器<svg><use href="#i-cursor"/></svg></div><div id="selection"><div class="empty-selection"><span class="empty-icon"><svg><use href="#i-cursor"/></svg></span><strong>探索版图细节</strong><p>在画布中点击任意图形<br>查看 layer、datatype 与几何属性</p></div></div><div class="doc-info"><h3>版图信息</h3><dl id="docinfo"></dl></div><div class="active-layer" id="active-layer"></div><div class="performance"><h3><span class="engine-light"></span>渲染状态</h3><dl><dt>渲染耗时</dt><dd id="frametime">—</dd><dt>可见实例</dt><dd id="instances">—</dd><dt>绘制调用</dt><dd id="drawcalls">—</dd></dl><p>层级复用 · 视口裁剪 · GPU 实例化</p></div><button class="warning-button" id="warnings" hidden></button><a class="source-link" href="gds-studio-source.zip" download><svg><use href="#i-download"/></svg>下载源码与本地运行说明</a></aside>
+</main>
+<footer><span><i class="engine-light"></i><span id="status">就绪</span></span><span id="coordinates">X 0.000　Y 0.000 <em>µm</em></span><span id="unitstatus">数据库精度 —</span><span class="footer-right">GDSII / STREAM<span>只读查看器</span></span></footer>
+<div id="toast" role="status"></div>
+<dialog id="help-dialog"><div class="dialog-head"><div><span class="eyebrow">GDS STUDIO</span><h2>从全局到每一层细节</h2></div><button id="close-help" class="tool" aria-label="关闭"><svg><use href="#i-cross"/></svg></button></div><p>打开本地 <b>.gds / .gdsii / .strm</b> 文件，或将文件拖到画布。无需安装依赖，文件不会上传。</p><div class="help-grid"><div><kbd>滚轮</kbd><span>以鼠标为中心缩放</span><kbd>拖动 / 空格 + 拖动</kbd><span>平移画布</span><kbd>V / H / M</kbd><span>选择 / 平移 / 两点测量</span><kbd>F</kbd><span>适应当前 Cell</span><kbd>G / /</kbd><span>切换网格 / 搜索图层</span><kbd>Esc</kbd><span>清除选择与测量</span></div></div><h3>兼容范围</h3><p>支持 BOUNDARY、BOX、PATH、TEXT、SREF、AREF，包含旋转、镜像和缩放。TEXT 的数据类型来自 TEXTTYPE；BOX 来自 BOXTYPE。图层数量按文件中的原始元素统计，不展开重复引用。</p><p>复杂的自交多边形、绝对路径宽度及非标准记录可能存在显示差异；导入后的提示会列出限制。该工具用于查看，不提供制造签核或编辑功能。</p><div class="dialog-bottom"><span>零第三方运行依赖 · 现代浏览器 + WebGL2</span><button class="primary" id="gotit">开始探索</button></div></dialog>
+<dialog id="warning-dialog"><div class="dialog-head"><h2>导入提示</h2><button class="tool" id="close-warnings" aria-label="关闭"><svg><use href="#i-cross"/></svg></button></div><div id="warning-list"></div></dialog>
+<script src="gds-core.js"></script><script src="demo.js"></script><script src="app.js"></script>
+</body></html>

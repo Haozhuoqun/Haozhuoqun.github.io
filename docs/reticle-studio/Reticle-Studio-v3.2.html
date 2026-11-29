@@ -27,6 +27,7 @@
 'use strict';
 // All geometry is at wafer scale, in micrometres. Overlap is total neighbouring-shot overlap.
 const MAX_COUNT=30, MAX_LANES=32, EPS=1e-7;
+const BUILDER_TICKS_PER_UM=10000;
 const clone=o=>JSON.parse(JSON.stringify(o));
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const fmt=n=>Number.isFinite(Number(n))?Number(n).toFixed(4).replace(/\.?0+$/,'')||'0':'—';
@@ -65,6 +66,40 @@ function layoutMetrics(s){return{x:s.cols*s.die.x+s.vStreets.reduce((sum,st)=>su
 function streetStatus(s,key,i){const check=streetChecks(s).find(c=>c.key===key&&c.i===i),delta=(check.delta>0?'+':'')+Number(check.delta.toFixed(8));return `<span>实际 ${fmt(check.actual)} · 目标 ${fmt(check.target)} µm</span>${check.mismatch?`<strong role="status">⚠ 差值 ${delta} µm · 数值已保留</strong>`:''}`;}
 function updateStreetStatus(el,key,i){const mismatch=streetChecks(state).find(c=>c.key===key&&c.i===i).mismatch;el.classList.toggle('has-warning',mismatch);el.querySelector('.st-total').textContent='Σ '+fmt(streetWidth(state[key][i]));el.querySelector('.street-status').innerHTML=streetStatus(state,key,i);}
 function numeric(v,label,min=0,max=1e8){if(typeof v!=='number'||!Number.isFinite(v)||v<min||v>max)throw Error(label+' 必须为 '+min+'–'+max+' 范围内的有限数值');return v;}
+function layoutExport(s){
+ const laneWidths=streets=>streets.map(street=>street.lanes.map(lane=>lane.width).join(','));
+ // Keep the v3 Studio fields so the same file can reopen in Studio.
+ return {
+  ...s,
+  coordinateSystem:'reticle-bottom-left',
+  die:{...s.die,w:s.die.x,h:s.die.y},
+  array:{cols:s.cols,rows:s.rows},
+  shotOverlap:s.overlap,
+  vScribes:laneWidths(s.vStreets),
+  hScribes:laneWidths(s.hStreets),
+  frameTypes:[],
+  placedFrames:[]
+ };
+}
+function builderExportNotices(s){
+ const toTicks=value=>Math.round(value*BUILDER_TICKS_PER_UM);
+ const roundsInBuilder=value=>{
+  const rounded=toTicks(value)/BUILDER_TICKS_PER_UM;
+  return Math.abs(value-rounded)>Number.EPSILON*Math.max(Math.abs(value),Math.abs(rounded));
+ };
+ const roundedAxes=[], invalidOverlapAxes=[];
+ for(const [axis,count,streets] of [['x',s.cols,s.vStreets],['y',s.rows,s.hStreets]]){
+  const die=s.die[axis], overlap=s.overlap[axis];
+  const widths=streets.flatMap(street=>street.lanes.map(lane=>lane.width));
+  const shotTicks=count*toTicks(die)+widths.reduce((sum,width)=>sum+toTicks(width),0);
+  if(overlap>=shotTicks/BUILDER_TICKS_PER_UM)invalidOverlapAxes.push(axis.toUpperCase());
+  if([die,overlap,...widths].some(roundsInBuilder))roundedAxes.push(axis.toUpperCase());
+ }
+ const notices=[];
+ if(invalidOverlapAxes.length)notices.push(`Builder 无法导入：Overlap ${invalidOverlapAxes.join(' / ')} 必须小于对应的实际 Shot 尺寸。`);
+ if(roundedAxes.length)notices.push(`Builder 会将 ${roundedAxes.join(' / ')} 方向的部分几何尺寸舍入到 0.0001 µm。文件保留原始值。`);
+ return notices;
+}
 function normalizeConfig(o){
  if(!o||typeof o!=='object'||Array.isArray(o))throw Error('配置必须为 JSON 对象');
  if(o.version!=null&&o.version!==3&&o.version!==2&&o.version!=='2.1')throw Error('不支持此配置版本');
@@ -93,7 +128,7 @@ const $=id=>document.getElementById(id);
 let toastTimer;
 function notify(text,duration=5500){$('toast').textContent=text;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,duration);}
 function field(label,path,v,min=0,max=1e8,step='any'){return `<label class="field"><span>${label}</span><input type="number" data-path="${path}" value="${v}" min="${min}" max="${max}" step="${step}" required><span class="hint" hidden></span></label>`;}
-function renderStreet(st,key,i){const a=key==='vStreets'?'x':'y',target=targetWidth(state,a,i);return `<div class="street ${Math.abs(streetWidth(st)-target)>1e-5?'has-warning':''}" data-key="${key}" data-i="${i}"><div class="street-head"><input aria-label="街道名称" data-name value="${esc(st.name)}"><b class="st-total" title="车道实际总宽">Σ ${fmt(streetWidth(st))}</b></div><div class="street-status">${streetStatus(state,key,i)}</div>${st.lanes.map((l,j)=>`<div class="lane" data-j="${j}"><input type="color" data-lane="color" value="${l.color}" aria-label="车道颜色"><input type="text" data-lane="name" value="${esc(l.name)}" aria-label="车道名称" maxlength="80"><input type="number" data-lane="width" value="${l.width}" min="0" max="100000000" step="any" aria-label="车道宽度"><button class="mini" data-action="up" title="上移" aria-label="上移车道" ${j===0?'disabled':''}>↑</button><button class="mini" data-action="down" title="下移" aria-label="下移车道" ${j===st.lanes.length-1?'disabled':''}>↓</button><button class="mini" data-action="del" title="删除" aria-label="删除车道" ${st.lanes.length===1?'disabled':''}>×</button></div>`).join('')}<button class="add" data-action="add" ${st.lanes.length>=MAX_LANES?'disabled':''}>＋ 添加车道</button></div>`;}
+function renderStreet(st,key,i){const a=key==='vStreets'?'x':'y',target=targetWidth(state,a,i);return `<div class="street ${Math.abs(streetWidth(st)-target)>1e-5?'has-warning':''}" data-key="${key}" data-i="${i}"><div class="street-head"><input aria-label="街道名称" data-name maxlength="80" value="${esc(st.name)}"><b class="st-total" title="车道实际总宽">Σ ${fmt(streetWidth(st))}</b></div><div class="street-status">${streetStatus(state,key,i)}</div>${st.lanes.map((l,j)=>`<div class="lane" data-j="${j}"><input type="color" data-lane="color" value="${l.color}" aria-label="车道颜色"><input type="text" data-lane="name" value="${esc(l.name)}" aria-label="车道名称" maxlength="80"><input type="number" data-lane="width" value="${l.width}" min="0" max="100000000" step="any" aria-label="车道宽度"><button class="mini" data-action="up" title="上移" aria-label="上移车道" ${j===0?'disabled':''}>↑</button><button class="mini" data-action="down" title="下移" aria-label="下移车道" ${j===st.lanes.length-1?'disabled':''}>↓</button><button class="mini" data-action="del" title="删除" aria-label="删除车道" ${st.lanes.length===1?'disabled':''}>×</button></div>`).join('')}<button class="add" data-action="add" ${st.lanes.length>=MAX_LANES?'disabled':''}>＋ 添加车道</button></div>`;}
 function renderStreets(){for(const key of ['vStreets','hStreets'])$(key+'Editor').innerHTML=state[key].map((st,i)=>renderStreet(st,key,i)).join('');}
 function renderPanel(){const s=state;$('panelLeft').innerHTML=`<div class="eyebrow">GEOMETRY INPUTS</div><h1>尺寸与阵列</h1><p class="intro">输入基本几何参数，自动生成完整示意图。<br>全部长度单位为 µm，尺寸位于 wafer 面。</p>
 <section class="section"><h2>Die 与阵列 <em>01</em></h2><div class="grid2">${field('Die X · 宽','die.x',s.die.x,.0001)}${field('Die Y · 高','die.y',s.die.y,.0001)}${field('列数 Nx','cols',s.cols,1,MAX_COUNT,1)}${field('行数 Ny','rows',s.rows,1,MAX_COUNT,1)}</div><p class="note">Die 尺寸不含切割道；阵列为列 × 行。</p></section>
@@ -193,7 +228,12 @@ function bindToolbar(){
  $('btnPNG').onclick=async()=>{if(!exportsValid())return;const b=$('btnPNG');b.disabled=true;try{download(await makePNG(),'reticle-transparent.png');notify('透明 PNG 已下载。');}catch(e){notify(e.message);}finally{b.disabled=false;}};
  $('btnPDF').onclick=printPDF;
  $('btnInfo').onclick=()=>toggleInfo($('panelRight').hidden);$('panelRight').addEventListener('click',e=>{if(e.target.id==='closeInfo')toggleInfo(false);});
- $('btnExport').onclick=()=>{if(!exportsValid())return;download(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),'reticle-config-v3.json');notify('JSON 已导出；Step / Shot 将在导入后重新推导。');};
+ $('btnExport').onclick=()=>{
+  if(!exportsValid())return;
+  const notices=builderExportNotices(state);
+  download(new Blob([JSON.stringify(layoutExport(state),null,2)],{type:'application/json'}),'reticle-config-v3.json');
+  notify(notices.length?'JSON 已保存，可在 Studio 重开。'+notices.join(' '):'JSON 已导出，可在 Studio 重开或在 Builder 导入为新布局。',notices.length?8500:5500);
+ };
  $('btnImport').onclick=()=>$('fileInput').click();$('fileInput').onchange=async e=>{const file=e.target.files?.[0];if(!file)return;try{if(file.size>2*1024*1024)throw Error('JSON 文件不能超过 2 MB');const {s,message}=normalizeConfig(JSON.parse(await file.text()));state=s;renderPanel();refresh();fitView();notify(message,8500);}catch(error){notify('导入失败：'+error.message,8500);}finally{e.target.value='';}};
  document.addEventListener('keydown',e=>{if(e.key==='Escape')toggleInfo(false);});
 }
